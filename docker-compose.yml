@@ -144,6 +144,12 @@ services:
     image: registry.datalab.tuwien.ac.at/dbrepo/metadata-service:1.13.4
     environment:
       JAVA_TOOL_OPTIONS: "${METADATA_SERVICE_JAVA_OPTS:--Xmx384m}"
+      # Not wired up in upstream's Docker Compose distribution at all (only
+      # the Helm chart sets this) -- without it, Spring Security's OAuth2
+      # resource server falls back to its Java-level default
+      # "http://localhost:8080/realms/dbrepo" and rejects every real JWT
+      # with "iss claim is not valid" once BASE_URL isn't localhost.
+      OAUTH_ISSUER_URI: "${BASE_URL:-http://localhost}/realms/dbrepo"
       ADMIN_EMAIL: "${ADMIN_EMAIL:-noreply@localhost}"
       AUTH_SERVICE_ADMIN: ${AUTH_SERVICE_ADMIN:-admin}
       AUTH_SERVICE_ADMIN_PASSWORD: ${AUTH_SERVICE_ADMIN_PASSWORD:-admin}
@@ -512,6 +518,9 @@ services:
     image: registry.datalab.tuwien.ac.at/dbrepo/data-service:1.13.4
     environment:
       JAVA_TOOL_OPTIONS: "${DATA_SERVICE_JAVA_OPTS:--Xmx384m}"
+      # See the same env var on dbrepo-metadata-service for why this is
+      # required.
+      OAUTH_ISSUER_URI: "${BASE_URL:-http://localhost}/realms/dbrepo"
       AUTH_SERVICE_ADMIN: ${AUTH_SERVICE_ADMIN:-admin}
       AUTH_SERVICE_ADMIN_PASSWORD: ${AUTH_SERVICE_ADMIN_PASSWORD:-admin}
       AUTH_SERVICE_CLIENT: "${AUTH_SERVICE_CLIENT:-dbrepo-client}"
