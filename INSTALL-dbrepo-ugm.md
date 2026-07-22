@@ -166,15 +166,19 @@ Deployed and verified on `145.79.15.69` on the date of this commit:
   expected.
 - Gateway responds on `127.0.0.1:8040`; `GET /` returns the UGM-branded UI (`<title>UGM Database Repository</title>`),
   `GET /health` returns `200`.
-- Host nginx vhost (`/etc/nginx/sites-available/dbrepo`) created and enabled, HTTP-only for now, proxying
-  `dbrepo.komunitech.id` → `127.0.0.1:8040`. Verified working via `curl -H "Host: dbrepo.komunitech.id" http://145.79.15.69/`
-  before DNS existed.
+- Host nginx vhost (`/etc/nginx/sites-available/dbrepo`) created and enabled, proxying
+  `dbrepo.komunitech.id` → `127.0.0.1:8040`. Initially verified HTTP-only via
+  `curl -H "Host: dbrepo.komunitech.id" http://145.79.15.69/` before DNS existed.
+- **DNS + TLS**: DNS now resolves (`dbrepo.komunitech.id` → `145.79.15.69`). Issued a Let's Encrypt cert via
+  `certbot certonly --webroot -w /var/www/certbot -d dbrepo.komunitech.id --key-type ecdsa` (same webroot
+  method as the existing `rdm.komunitech.id` cert -- checked `/etc/letsencrypt/renewal/rdm.komunitech.id.conf`
+  first to match the method rather than guessing `--nginx` vs `--webroot`). Vhost updated to the standard
+  HTTP→HTTPS redirect + TLS server block pattern (mirrors `/etc/nginx/sites-available/rdm`). Verified:
+  `https://dbrepo.komunitech.id/` returns `200` with the UGM-branded title, HTTP redirects to HTTPS. Cert
+  expires 2026-10-20, auto-renewal already scheduled by certbot (same mechanism as the `rdm` cert).
 
 ### Pending (not yet done)
 
-- **DNS**: `dbrepo.komunitech.id` has no DNS record yet -- needs an A record to `145.79.15.69` (same pattern as
-  `rdm.komunitech.id`) before a Let's Encrypt cert can be issued and the vhost switched to HTTPS (mirroring
-  `/etc/nginx/sites-available/rdm`). Once DNS is live: `certbot --nginx -d dbrepo.komunitech.id`.
 - **Secret rotation**: still running on upstream's baked-in demo credentials (`admin`/`admin`,
   `dbrepo`/`dbrepo`, etc. -- see `.env.example`). Fine for a preview, not for handoff to UGM. See "Rotating
   secrets before real production use" above.
