@@ -1,0 +1,28 @@
+a {
+  color: var(--v-theme-primary); }
+
+label.native,
+select.native {
+  display: block; }
+
+select.native {
+  -webkit-appearance: listbox;
+  border-style: solid;
+  width: 100%; }
+
+.line-break {
+  white-space: pre-wrap; }
+
+.markdown h1 {
+  padding: 0 0 .5rem; }
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  padding: .5rem 0; }
+.markdown ul {
+  list-style-type: square;
+  padding: .5rem 0 0 2rem; }
+
+/*# sourceMappingURL=globals.css.map */

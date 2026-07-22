@@ -1,0 +1,4 @@
+.env
+config/tls.key
+config/tls.crt
+*.bak

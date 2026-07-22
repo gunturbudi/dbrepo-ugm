@@ -1,0 +1,31 @@
+<template>
+  <div
+    v-if="loggedIn">
+    <v-toolbar
+      title="Settings"
+      flat>
+      <template v-slot:extension>
+        <v-tabs
+          v-model="tab"
+          color="primary">
+          <v-tab
+            :text="$t('toolbars.user.info')"
+            to="/account/info" />
+        </v-tabs>
+      </template>
+    </v-toolbar>
+  </div>
+</template>
+
+<script setup>
+const { loggedIn } = useOidcAuth()
+</script>
+<script>
+export default {
+  data () {
+    return {
+      tab: null,
+    }
+  }
+}
+</script>

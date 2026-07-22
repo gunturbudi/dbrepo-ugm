@@ -1,0 +1,34 @@
+{
+  "identities": [
+    {
+      "name": "default",
+      "credentials": [
+        {
+          "accessKey": "seaweedfsuser",
+          "secretKey": "seaweedfsuser"
+        }
+      ],
+      "actions": [
+        "Read",
+        "Write",
+        "List"
+      ]
+    },
+    {
+      "name": "admin",
+      "credentials": [
+        {
+          "accessKey": "seaweedfsadmin",
+          "secretKey": "seaweedfsadmin"
+        }
+      ],
+      "actions": [
+        "Read",
+        "Write",
+        "List",
+        "Tagging",
+        "Admin"
+      ]
+    }
+  ]
+}
