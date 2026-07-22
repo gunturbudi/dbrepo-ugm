@@ -149,11 +149,19 @@ export default defineNuxtConfig({
     providers: {
       keycloak: {
         audience: 'account',
-        baseUrl: 'http://localhost:8080/realms/dbrepo',
-        clientId: 'dbrepo-client',
-        clientSecret: 'MUwRc7yfXSJwX8AdRMWaQC3Nep1VjwgG',
-        redirectUri: 'http://localhost/auth/keycloak/callback',
-        logoutRedirectUri: 'http://localhost',
+        // NOTE: despite docs claiming NUXT_OIDC_PROVIDERS_KEYCLOAK_* env vars
+        // override these at runtime, in practice (v1.13.4, this module
+        // version) baseUrl/clientId/clientSecret/redirectUri/logoutRedirectUri
+        // get inlined into the compiled server bundle at `bun run build` time
+        // and do NOT respond to container-runtime env vars -- only
+        // process.env read here, at build time, actually takes effect. So
+        // these must be passed as Docker build ARGs (see Dockerfile /
+        // docker-compose.yml `build.args`), not just `environment:`.
+        baseUrl: process.env.NUXT_OIDC_PROVIDERS_KEYCLOAK_BASE_URL || 'http://localhost:8080/realms/dbrepo',
+        clientId: process.env.NUXT_OIDC_PROVIDERS_KEYCLOAK_CLIENT_ID || 'dbrepo-client',
+        clientSecret: process.env.NUXT_OIDC_PROVIDERS_KEYCLOAK_CLIENT_SECRET || 'MUwRc7yfXSJwX8AdRMWaQC3Nep1VjwgG',
+        redirectUri: process.env.NUXT_OIDC_PROVIDERS_KEYCLOAK_REDIRECT_URI || 'http://localhost/auth/keycloak/callback',
+        logoutRedirectUri: process.env.NUXT_OIDC_PROVIDERS_KEYCLOAK_LOGOUT_REDIRECT_URI || 'http://localhost',
         exposeAccessToken: true,
         optionalClaims: ['realm_access'],
       },

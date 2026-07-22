@@ -341,6 +341,14 @@ services:
       context: ./dbrepo-ui
       args:
         APP_VERSION: "1.13.4-ugm"
+        # These get baked into the server bundle at build time -- see the
+        # comment in dbrepo-ui/nuxt.config.ts. Must be re-passed (and the
+        # image rebuilt) any time BASE_URL/AUTH_SERVICE_CLIENT* changes.
+        NUXT_OIDC_PROVIDERS_KEYCLOAK_BASE_URL: "${BASE_URL:-http://localhost}/realms/dbrepo"
+        NUXT_OIDC_PROVIDERS_KEYCLOAK_CLIENT_ID: "${AUTH_SERVICE_CLIENT:-dbrepo-client}"
+        NUXT_OIDC_PROVIDERS_KEYCLOAK_CLIENT_SECRET: "${AUTH_SERVICE_CLIENT_SECRET:-MUwRc7yfXSJwX8AdRMWaQC3Nep1VjwgG}"
+        NUXT_OIDC_PROVIDERS_KEYCLOAK_REDIRECT_URI: "${BASE_URL:-http://localhost}/auth/keycloak/callback"
+        NUXT_OIDC_PROVIDERS_KEYCLOAK_LOGOUT_REDIRECT_URI: "${BASE_URL:-http://localhost}"
     image: dbrepo-ugm/ui:1.13.4-ugm
     environment:
       NUXT_STORAGE_OIDC_PASSWORD: "${CACHE_DB_PASSWORD:-valkey}"
