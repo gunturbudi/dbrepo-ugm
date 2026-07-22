@@ -158,6 +158,47 @@ least 471859200` -- Spark enforces its own minimum driver memory floor independe
 workload needs. Fixed by raising `DATA_SERVICE_JAVA_OPTS` to `-Xmx1024m` specifically (the one Java service in
 the stack that shouldn't get the same small cap as the others).
 
+## Two bugs that made login fail after the "deployed and healthy" milestone
+
+`docker compose ps` all-healthy and `GET /` returning 200 said nothing about whether *login* actually worked --
+found by driving the real browser flow with Playwright (`scripts/` in scratchpad, not committed). Clicking
+Login initially sent the browser to `http://localhost:8080/realms/...` (unreachable from outside the VPS) and,
+after fixing that, completing a registration/login landed on a Nuxt 403 error page. Two independent, unrelated
+bugs, found one after the other:
+
+**Bug 1 -- OIDC provider config is baked into the server bundle at build time, not read from `environment:` at
+runtime.** Despite `nuxt-oidc-auth`'s own docs stating `NUXT_OIDC_PROVIDERS_<name>_*` env vars override provider
+config at runtime (true for other modules' `runtimeConfig.public.*` values, e.g. `NUXT_PUBLIC_TITLE` worked
+fine), the `keycloak` provider's `baseUrl`/`clientId`/`clientSecret`/`redirectUri`/`logoutRedirectUri` in this
+module version get resolved once when `nuxt.config.ts` is evaluated during `bun run build`, then permanently
+inlined into `.output/server/chunks/runtime.mjs` -- confirmed by grepping the literal `localhost:8080` string
+out of the built file inside the running container, and by testing that `docker exec dbrepo-ui env` showed the
+*correct* value while the browser still redirected to the *wrong* one. Fixed by making `nuxt.config.ts` read
+`process.env.NUXT_OIDC_PROVIDERS_KEYCLOAK_*` (falling back to the old hardcoded defaults) and passing those as
+Docker build ARGs from `docker-compose.yml`'s `build.args`, sourced from the same `.env` values already used
+for the (now redundant but harmless) runtime `environment:` block. **Any time `BASE_URL` or
+`AUTH_SERVICE_CLIENT*` changes, `dbrepo-ui` must be rebuilt (`docker compose build dbrepo-ui`), not just
+restarted** -- same class of "config baked into the image" gotcha as InvenioRDM's `invenio.cfg`.
+
+**Bug 2 -- the host nginx vhost's "deny dotfiles" security rule also blocked `/.well-known/` paths.** After
+fixing Bug 1, the OIDC callback (`/auth/keycloak/callback`) started returning a genuine HTTP 403 from nginx.
+`docker logs dbrepo-ui` showed the real cause: the app's own server-side fetch of
+`https://dbrepo.komunitech.id/realms/dbrepo/.well-known/openid-configuration` (OIDC discovery) was getting
+403'd. Traced by testing the same URL at each hop -- direct to Keycloak (200), through the Docker gateway on
+`127.0.0.1:8040` (200), through the public domain (403) -- which isolated the fault to the **host** nginx vhost,
+not the containerized one. The vhost's boilerplate `location ~ /\. { deny all; }` rule (copied from the
+`rdm.komunitech.id` vhost, a common "block dotfiles like `.git`/`.env`" pattern) matches *any* path containing
+a literal `.` after a slash -- including the perfectly legitimate `/.well-known/...` prefix used by OIDC
+discovery, ACME, WebFinger, etc. Fixed by changing the regex to `~ /\.(?!well-known)` (negative lookahead) on
+the `dbrepo` vhost. **Worth checking the `rdm` vhost for the same latent bug** if InvenioRDM ever needs a
+`/.well-known/` path (e.g. for its own OAI-PMH or a future DataCite integration) -- not fixed there since
+nothing currently depends on it.
+
+Verified past both fixes with a full Playwright round-trip: register a new account through Keycloak's
+self-registration form, redirect back through `/auth/keycloak/callback`, land on the homepage with `DASHBOARD`/
+`SETTINGS` nav items and a `Logout` option visible -- i.e. an actual authenticated session, not just a
+non-erroring page load.
+
 ## Status
 
 Deployed and verified on `145.79.15.69` on the date of this commit:
