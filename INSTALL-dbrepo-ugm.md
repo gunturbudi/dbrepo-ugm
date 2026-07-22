@@ -127,6 +127,58 @@ which aren't guaranteed present. Before rotating secrets on the real UGM deploym
 output path and drop the `sudo chown` (the files are bind-mounted from the host, ownership should already be
 correct) -- not yet done here since this is still a preview deployment on demo credentials.
 
+## Deployment gotcha: default ports collide with an existing InvenioRDM deployment on the same VPS
+
+DBRepo's conventional default ports (`3306` MariaDB, `6379` Redis/Valkey, `5672` RabbitMQ AMQP, `9200`
+OpenSearch) are industry-standard defaults that InvenioRDM's own stack *also* uses by default, and both are
+deployed on the same shared VPS. `docker compose up -d` did not fail loudly for this -- the conflicting
+containers silently sat in `Created` state forever (never transitioning to `Up`) while everything else started
+normally, since they have no `depends_on` relationships to make their absence obviously break the chain until a
+downstream service (here, `data-service`, which depends on `cache-db`) tried to resolve their hostname and
+threw a DNS failure. Diagnosed via `docker inspect <container> --format '{{.State.Error}}'`, which surfaces the
+real "address already in use" error that `docker compose ps` hides.
+
+Additionally, port `3306` was occupied by a **host-native** `mariadbd` (a pre-existing system service on this
+VPS unrelated to either DBRepo or InvenioRDM, running since before this deployment) -- not another container.
+`ss -tlnp` distinguishes this (`mariadbd` vs `docker-proxy` as the listening process), which is the giveaway
+that a port conflict is a host process rather than another compose stack.
+
+Fixed by remapping the four colliding host ports in `.env` (via the `*_PORT` variables already wired up in
+`docker-compose.yml`) to unused ports: `METADATA_DB_PORT=13306`, `CACHE_DB_PORT=16379`,
+`BROKER_AMQP_PORT=15680`, `SEARCH_DB_PORT=19200`. Lesson for future redeployments on a shared host: before
+`docker compose up -d`, run `ss -tlnp | grep 127.0.0.1` and cross-check against every `*_PORT` default in
+`.env.example` -- don't assume "default port" means "free port" once more than one stack lives on a box.
+
+## Deployment gotcha: `data-service`'s embedded Spark needs more heap than our default cap
+
+`dbrepo-data-service` embeds a local Apache Spark context (`COMPUTE_SERVICE_ENDPOINT=local[*]`) for subset
+computation. Our conservative `-Xmx384m` heap cap (sized for the other, Spark-free Spring services) made Spark
+refuse to start: `SparkIllegalArgumentException: [INVALID_DRIVER_MEMORY] System memory 402653184 must be at
+least 471859200` -- Spark enforces its own minimum driver memory floor independent of what the actual
+workload needs. Fixed by raising `DATA_SERVICE_JAVA_OPTS` to `-Xmx1024m` specifically (the one Java service in
+the stack that shouldn't get the same small cap as the others).
+
 ## Status
 
-<!-- Updated as deployment progresses -->
+Deployed and verified on `145.79.15.69` on the date of this commit:
+
+- All ~20 containers healthy (`docker compose ps -a`); the three `*-init` one-shot containers exit 0 as
+  expected.
+- Gateway responds on `127.0.0.1:8040`; `GET /` returns the UGM-branded UI (`<title>UGM Database Repository</title>`),
+  `GET /health` returns `200`.
+- Host nginx vhost (`/etc/nginx/sites-available/dbrepo`) created and enabled, HTTP-only for now, proxying
+  `dbrepo.komunitech.id` → `127.0.0.1:8040`. Verified working via `curl -H "Host: dbrepo.komunitech.id" http://145.79.15.69/`
+  before DNS existed.
+
+### Pending (not yet done)
+
+- **DNS**: `dbrepo.komunitech.id` has no DNS record yet -- needs an A record to `145.79.15.69` (same pattern as
+  `rdm.komunitech.id`) before a Let's Encrypt cert can be issued and the vhost switched to HTTPS (mirroring
+  `/etc/nginx/sites-available/rdm`). Once DNS is live: `certbot --nginx -d dbrepo.komunitech.id`.
+- **Secret rotation**: still running on upstream's baked-in demo credentials (`admin`/`admin`,
+  `dbrepo`/`dbrepo`, etc. -- see `.env.example`). Fine for a preview, not for handoff to UGM. See "Rotating
+  secrets before real production use" above.
+- **First admin account**: not yet created. DBRepo's account creation happens through its own Auth Service UI
+  (Keycloak) once the site is reachable at its public URL, per the User Guide's Account Management section.
+- **DOI/DataCite**: not configured (same open item as the InvenioRDM deployment -- pending a real DataCite
+  prefix from UGM's library/PDDI contact).
