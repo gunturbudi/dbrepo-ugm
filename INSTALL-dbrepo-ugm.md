@@ -199,6 +199,30 @@ self-registration form, redirect back through `/auth/keycloak/callback`, land on
 `SETTINGS` nav items and a `Logout` option visible -- i.e. an actual authenticated session, not just a
 non-erroring page load.
 
+## Bug 3: authenticated API calls (create database, etc.) rejected with 401 -- `OAUTH_ISSUER_URI` missing
+
+Login worked (Bug 1 + 2 fixed) but the Python client's `create_database()` still failed with 401. Misleadingly,
+a plain `curl -u user:pass .../api/v1/database` (GET, listing) returned `200 []` for *both* correct and garbage
+credentials -- that endpoint doesn't require auth at all for public listings, which sent the diagnosis in the
+wrong direction at first. The real signal was in `docker logs dbrepo-metadata-service`:
+`org.springframework.security.oauth2.jwt.JwtValidationException: ... The iss claim is not valid`.
+
+`metadata-service` and `data-service` are Spring Security OAuth2 resource servers that validate a JWT's `iss`
+claim against `OAUTH_ISSUER_URI` (found by grepping their `application.yml` in the upstream source --
+`issuer-uri: "${OAUTH_ISSUER_URI:http://localhost:8080/realms/dbrepo}"`). **Neither the repo-root
+`docker-compose.yml` nor the `.docker/`/`dist.tar.gz` version ever sets this variable** -- it silently falls
+back to the Java default (`http://localhost:8080/realms/dbrepo`), which only happens to match reality for the
+literal "everything on localhost" quick-test scenario. The **Helm chart** does wire it up
+(`helm/dbrepo/templates/*-secret.yaml`, from `authservice.issuerUri`), confirming upstream knows it's needed
+for real deployments -- the Compose distribution was just never updated to match. Fixed by adding
+`OAUTH_ISSUER_URI: "${BASE_URL:-http://localhost}/realms/dbrepo"` to both services in `docker-compose.yml`.
+
+Verified end-to-end with real data: registered a second demo account (`guntur-demo`), created a database via
+the Python client (`pip install dbrepo==1.13.4`, later bumped to `1.13.8` after a pydantic schema mismatch in
+the older client against this server's response shape), imported a 3,716-row CSV (a CoNLL-format NER dataset
+converted from https://github.com/gunturbudi/ner-privacy-engineering) as a real queryable table, and confirmed
+via the UI that the table, row count, and public visibility are all correct.
+
 ## Status
 
 Deployed and verified on `145.79.15.69` on the date of this commit:
